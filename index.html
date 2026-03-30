@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>FINORIX ULTRA - EXPERT TRADING</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.1.3/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.1.3/firebase-database-compat.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Syncopate:wght@400;700&family=Rajdhani:wght@300;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --neon-green: #00ff9d; --neon-red: #ff3e3e; }
+    body { font-family: 'Rajdhani', sans-serif; background: radial-gradient(circle at center, #050a18 0%, #000000 100%); color: #f1f5f9; height: 100vh; display: flex; align-items: center; justify-content: center; overflow: hidden; margin: 0; touch-action: none; width: 100vw; }
+    .font-sync { font-family: 'Syncopate', sans-serif; }
+    .glass-panel { background: rgba(255, 255, 255, 0.03); backdrop-filter: blur(20px); border: 1px solid rgba(255, 255, 255, 0.1); }
+    .chart-wrapper { position: relative; height: 380px; background: rgba(0,0,0,0.4); overflow: hidden; cursor: grab; width: 100vw; margin-left: -1.25rem; margin-right: -1.25rem; }
+    #result-popup { display: none; position: absolute; z-index: 200; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 30px; border-radius: 2rem; text-align: center; border: 2px solid rgba(255,255,255,0.2); backdrop-filter: blur(40px); animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+    @keyframes popIn { from { transform: translate(-50%, -50%) scale(0.5); opacity: 0; } to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
+    .popup-history { display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 85%; max-height: 60%; background: rgba(10, 20, 40, 0.98); z-index: 100; border: 1px solid rgba(255,255,255,0.2); border-radius: 1.5rem; padding: 20px; backdrop-filter: blur(25px); }
+    .button-container { transform: translateY(-10px); }
+  </style>
+</head>
+<body class="p-0"> 
+  <div id="result-popup">
+    <h2 id="res-title" class="font-sync text-2xl font-bold mb-2"></h2>
+    <p id="res-amount" class="text-xl font-bold mb-4"></p>
+    <div class="h-1 w-full bg-white/10 rounded-full overflow-hidden">
+        <div id="res-progress" class="h-full bg-cyan-400"></div>
+    </div>
+  </div>
+
+  <div id="history-popup" class="popup-history">
+    <div class="flex justify-between items-center mb-4 border-b border-white/10 pb-2">
+      <h3 class="font-sync text-[10px] text-cyan-400">TRADE HISTORY</h3>
+      <button onclick="toggleHistory()" class="text-white text-lg">&times;</button>
+    </div>
+    <div id="history-content" class="text-[10px] space-y-2 overflow-y-auto max-h-52 font-mono"></div>
+  </div>
+
+  <div id="app-window" class="w-full h-full flex flex-col glass-panel overflow-hidden relative border-0">
+    <div class="h-12 bg-white/5 flex items-center justify-between px-6 border-b border-white/10">
+      <div class="flex space-x-1.5">
+        <div class="w-2.5 h-2.5 rounded-full bg-[#ff5f56]"></div>
+        <div class="w-2.5 h-2.5 rounded-full bg-[#ffbd2e]"></div>
+        <div class="w-2.5 h-2.5 rounded-full bg-[#27c93f]"></div>
+      </div>
+      <div class="text-right">
+        <span id="demo-balance" class="text-[16px] font-sync text-yellow-400 font-bold">$10,000.00</span>
+      </div>
+    </div>
+
+    <div class="flex-1 p-5 space-y-4 flex flex-col">
+      <div class="flex justify-between items-center">
+        <div class="flex items-center gap-3">
+          <h1 class="font-sync text-xl font-bold text-white leading-none">𝗚ᗩᗰ𝗘 ᗰ𝗢ᗪ</h1>
+          <button onclick="toggleHistory()" class="p-1.5 bg-white/5 rounded-md border border-white/10">
+            <svg class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="w-full bg-white/5 p-3 rounded-xl border border-white/10 flex items-center justify-between">
+        <p id="market-name" class="text-white font-bold text-sm">GLOBAL MARKET (SYNCED)</p>
+      </div>
+
+      <div class="chart-wrapper border-y border-white/5">
+        <canvas id="chart-canvas" class="w-full h-full"></canvas>
+        <div class="absolute right-3 bottom-3 bg-black/60 px-3 py-1 rounded-full border border-white/10">
+          <span id="timer-text" class="font-sync text-xs text-yellow-400">00:00</span>
+        </div>
+      </div>
+
+      <div class="space-y-4 mt-auto button-container">
+        <div class="grid grid-cols-2 gap-4">
+          <div class="flex flex-col gap-1">
+            <span class="text-[8px] text-gray-500 font-bold ml-1">TIMER</span>
+            <select id="trade-time" class="bg-[#1a1a1a] border border-white/10 rounded-lg p-2 text-xs text-white outline-none">
+              <option value="5">5 SEC</option>
+              <option value="60" selected>1 MIN</option>
+              <option value="120">2 MIN</option>
+            </select>
+          </div>
+          <div class="flex flex-col gap-1">
+            <span class="text-[8px] text-gray-500 font-bold ml-1">AMOUNT ($1-$3000)</span>
+            <input id="trade-amount" type="number" value="100" min="1" max="3000" step="1" oninput="validateAmount(this)" class="bg-[#1a1a1a] border border-white/10 rounded-lg p-2 text-xs text-white outline-none">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4 pb-4">
+          <button onclick="placeTrade('UP')" class="bg-[#00ff9d] text-black font-bold py-4 rounded-2xl font-sync text-[10px]">UP ↑</button>
+          <button onclick="placeTrade('DOWN')" class="bg-[#ff3e3e] text-white font-bold py-4 rounded-2xl font-sync text-[10px]">DOWN ↓</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyA2rrtLfU7JdwGFIU4QDyPOIdXhR6Wx60k",
+      databaseURL: "https://hgzy-paid-ac176-default-rtdb.firebaseio.com",
+      projectId: "hgzy-paid-ac176"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database().ref('global_chart');
+
+    const canvas = document.getElementById('chart-canvas');
+    const ctx = canvas.getContext('2d');
+    let candles = [], trades = [], tradeHistory = [];
+    let balance = 10000.00, offsetX = 0, isDragging = false, startStartX = 0;
+    let candleWidth = 16, spacing = 26;
+
+    db.on('value', (snap) => {
+        const val = snap.val();
+        if(val && val.candles) { candles = val.candles; }
+    });
+
+    function updateFirebase() { db.set({ candles: candles }); }
+
+    function validateAmount(el) {
+        if (el.value > 3000) el.value = 3000;
+        if (el.value < 1) el.value = 1;
+        el.value = Math.floor(el.value);
+    }
+
+    function generateNewCandle(lastClose) {
+        return { open: lastClose, close: lastClose, high: lastClose, low: lastClose };
+    }
+
+    function initChart() {
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = canvas.offsetWidth * dpr;
+      canvas.height = canvas.offsetHeight * dpr;
+      ctx.scale(dpr, dpr);
+      
+      db.once('value', (snap) => {
+          if(!snap.exists()) {
+              let p = 200;
+              for(let i=0; i<80; i++) {
+                let change = (Math.random() - 0.5) * 45; 
+                let c = { open: p, close: p + change, high: Math.max(p, p+change)+5, low: Math.min(p, p+change)-5 };
+                candles.push(c); p = c.close;
+              }
+              updateFirebase();
+          }
+      });
+    }
+
+    function placeTrade(type) {
+      let amount = parseInt(document.getElementById('trade-amount').value);
+      if(amount < 1 || amount > 3000 || balance < amount) return;
+
+      balance -= amount; updateBalance();
+      const entryPrice = candles[candles.length-1].close;
+      const trade = { 
+        type, entryPrice, amount, 
+        duration: parseInt(document.getElementById('trade-time').value), 
+        rem: parseInt(document.getElementById('trade-time').value), 
+        active: true, market: 'GLOBAL', index: candles.length-1, profit: 0 
+      };
+      trades.push(trade);
+      tradeHistory.unshift(trade);
+      
+      let timer = setInterval(() => { trade.rem--; if(trade.rem <= 0) clearInterval(timer); }, 1000);
+      setTimeout(() => {
+        const exitPrice = candles[candles.length-1].close;
+        const win = (type === 'UP' && exitPrice > entryPrice) || (type === 'DOWN' && exitPrice < entryPrice);
+        const resAmt = win ? amount * 1.85 : 0;
+        balance += resAmt; updateBalance();
+        trade.active = false; trade.result = win ? 'WIN' : 'LOSS'; trade.profit = resAmt;
+        showResultPopup(win, resAmt);
+      }, trade.duration * 1000);
+    }
+
+    function showResultPopup(win, amount) {
+        const p = document.getElementById('result-popup');
+        p.style.display = 'block';
+        document.getElementById('res-title').innerText = win ? 'PROFIT' : 'LOSS';
+        document.getElementById('res-title').style.color = win ? '#00ff9d' : '#ff3e3e';
+        document.getElementById('res-amount').innerText = win ? `+$${amount.toFixed(2)}` : `-$${(amount/1.85).toFixed(0)}`;
+        setTimeout(() => { p.style.display = 'none'; }, 3000);
+    }
+
+    function updateBalance() { document.getElementById('demo-balance').innerText = `$${balance.toLocaleString(undefined, {minimumFractionDigits: 2})}`; }
+
+    function updateHistoryUI() {
+      const container = document.getElementById('history-content');
+      const curPrice = candles[candles.length-1]?.close || 0;
+      container.innerHTML = tradeHistory.map(h => {
+        let statusColor = 'text-yellow-400', bgColor = 'bg-white/5';
+        if(h.active) {
+            const isWinning = (h.type === 'UP' && curPrice > h.entryPrice) || (h.type === 'DOWN' && curPrice < h.entryPrice);
+            bgColor = isWinning ? 'bg-green-600/30' : 'bg-red-600/30';
+            statusColor = isWinning ? 'text-green-400' : 'text-red-400';
+        } else {
+            statusColor = h.result === 'WIN' ? 'text-green-400' : 'text-red-400';
+            bgColor = h.result === 'WIN' ? 'bg-green-600/10' : 'bg-red-600/10';
+        }
+        return `<div class="flex justify-between border-b border-white/5 pb-2 mb-2 p-2 rounded-lg ${bgColor}"><div><p class="text-white font-bold">${h.market}</p><p class="text-gray-300 text-[8px]">${h.type} | ${h.duration}s</p></div><div class="text-right ${statusColor}"><p class="font-bold">${h.result}</p><p class="font-mono">${h.active ? h.rem + 's' : '$'+h.profit.toFixed(2)}</p></div></div>`
+      }).join('') || '<p class="text-gray-500 text-center">No history</p>';
+    }
+
+    function drawChart() {
+      const w = canvas.width / (window.devicePixelRatio || 1);
+      const h = canvas.height / (window.devicePixelRatio || 1);
+      ctx.clearRect(0,0,w,h);
+      const seconds = new Date().getSeconds();
+      document.getElementById('timer-text').innerText = `00:${(60-seconds).toString().padStart(2,'0')}`;
+      if(candles.length === 0) return requestAnimationFrame(drawChart);
+
+      let cur = candles[candles.length-1];
+      cur.close += (Math.random() - 0.5) * 5;
+      if(cur.close > cur.high) cur.high = cur.close;
+      if(cur.close < cur.low) cur.low = cur.close;
+
+      if(seconds === 0 && !this.locked) {
+        candles.push(generateNewCandle(cur.close));
+        if(candles.length > 200) candles.shift();
+        updateFirebase();
+        this.locked = true;
+      } else if(seconds !== 0) this.locked = false;
+
+      let min = Math.min(...candles.map(c => c.low));
+      let max = Math.max(...candles.map(c => c.high));
+      const getY = (val) => h/2 - ((val-(min+max)/2)/(max-min))*(h-240);
+
+      candles.forEach((c, i) => {
+        const x = (w/2) - (candles.length-i)*spacing + offsetX;
+        if(x < -50 || x > w+50) return;
+        const color = c.close >= c.open ? '#00ff9d' : '#ff3e3e';
+        ctx.strokeStyle = color; ctx.lineWidth = 1.2; ctx.beginPath();
+        ctx.moveTo(x+candleWidth/2, getY(c.high)); ctx.lineTo(x+candleWidth/2, getY(c.low)); ctx.stroke();
+        ctx.fillStyle = color;
+        ctx.fillRect(x, getY(Math.max(c.open, c.close)), candleWidth, Math.max(1.5, Math.abs(getY(c.open)-getY(c.close))));
+      });
+
+      // Fixed Trade Line & Smaller Box
+      trades.filter(t => t.active).forEach(t => {
+        const xStart = (w/2) - (candles.length-t.index)*spacing + offsetX + (candleWidth/2);
+        const y = getY(t.entryPrice);
+        const color = t.type === 'UP' ? '#00ff9d' : '#ff3e3e';
+        
+        ctx.setLineDash([4,4]); ctx.strokeStyle = color;
+        ctx.beginPath(); ctx.moveTo(xStart, y); ctx.lineTo(w, y); ctx.stroke(); ctx.setLineDash([]);
+
+        // Smaller Compact Amount Box
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.roundRect(w - 42, y - 8, 38, 16, 4);
+        ctx.fill();
+        
+        ctx.fillStyle = t.type === 'UP' ? 'black' : 'white';
+        ctx.font = 'bold 9px Rajdhani';
+        ctx.textAlign = 'center';
+        ctx.fillText(`$${t.amount}`, w - 23, y + 3.5);
+        ctx.textAlign = 'start';
+      });
+
+      updateHistoryUI();
+      requestAnimationFrame(drawChart);
+    }
+
+    function toggleHistory() { const p = document.getElementById('history-popup'); p.style.display = p.style.display === 'block' ? 'none' : 'block'; }
+
+    canvas.addEventListener('mousedown', e => { isDragging = true; startStartX = e.clientX - offsetX; });
+    window.addEventListener('mouseup', () => isDragging = false);
+    window.addEventListener('mousemove', e => { if(isDragging) { let nx = e.clientX - startStartX; if(nx < 0) nx = 0; offsetX = nx; } });
+    canvas.addEventListener('wheel', e => { e.preventDefault(); let ns = spacing + (e.deltaY > 0 ? -3 : 3); if(ns >= 10 && ns <= 75) { spacing = ns; candleWidth = spacing * 0.6; } }, { passive: false });
+
+    // Touch
+    let idist = null;
+    canvas.addEventListener('touchstart', e => { if(e.touches.length === 1) { isDragging = true; startStartX = e.touches[0].clientX - offsetX; } else if(e.touches.length === 2) { idist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); } });
+    canvas.addEventListener('touchmove', e => { if(isDragging && e.touches.length === 1) { let nx = e.touches[0].clientX - startStartX; if(nx < 0) nx = 0; offsetX = nx; } else if(e.touches.length === 2 && idist) { let cd = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); let d = (cd - idist) * 0.1; let ns = spacing + d; if(ns >= 10 && ns <= 75) { spacing = ns; candleWidth = spacing * 0.6; } idist = cd; } });
+    canvas.addEventListener('touchend', () => { isDragging = false; idist = null; });
+
+    window.onload = () => { initChart(); drawChart(); };
+  </script>
+</body>
+</html>
